@@ -22,6 +22,56 @@ class Epochs:
 
     """
 
+    def lm(self, LHS='default', RHS=None):
+        """Run ordinary least squares linear regression on the epochs.
+
+        Parameters
+        ----------
+        LHS : list of str, optional
+            list of channels for the left hand side of the regression formula
+        RHS : str
+            right hand side of the regression formula
+
+        Returns
+        -------
+
+        grid : FitGrid
+            FitGrid object containing results of the regression
+
+        """
+
+        if LHS == 'default':
+            from . import CHANNELS
+
+            LHS = CHANNELS
+
+        # validate LHS
+        if not (
+            isinstance(LHS, list)
+            and all(isinstance(item, str) for item in LHS)
+        ):
+            raise FitGridError('LHS must be a list of strings.')
+
+        assert set(LHS).issubset(set(self.table.columns))
+
+        # validate RHS
+        if RHS is None:
+            raise FitGridError('Specify the RHS argument.')
+        if not isinstance(RHS, str):
+            raise FitGridError('RHS has to be a string.')
+
+        def regression(data, formula):
+            return ols(formula, data).fit()
+
+        results = {
+            channel: self.snapshots.apply(
+                regression, formula=channel + ' ~ ' + RHS
+            )
+            for channel in tqdm(LHS, desc='Channels: ')
+        }
+
+        return FitGrid(pd.DataFrame(results))
+
     def __init__(self, epochs_table):
 
         from . import EPOCH_ID, TIME
@@ -75,56 +125,6 @@ class Epochs:
         assert self.table.index.names == [EPOCH_ID, TIME]
 
         self.snapshots = snapshots
-
-    def lm(self, LHS='default', RHS=None):
-        """Run ordinary least squares linear regression on the epochs.
-
-        Parameters
-        ----------
-        LHS : list of str, optional
-            list of channels for the left hand side of the regression formula
-        RHS : str
-            right hand side of the regression formula
-
-        Returns
-        -------
-
-        grid : FitGrid
-            FitGrid object containing results of the regression
-
-        """
-
-        if LHS == 'default':
-            from . import CHANNELS
-
-            LHS = CHANNELS
-
-        # validate LHS
-        if not (
-            isinstance(LHS, list)
-            and all(isinstance(item, str) for item in LHS)
-        ):
-            raise FitGridError('LHS must be a list of strings.')
-
-        assert set(LHS).issubset(set(self.table.columns))
-
-        # validate RHS
-        if RHS is None:
-            raise FitGridError('Specify the RHS argument.')
-        if not isinstance(RHS, str):
-            raise FitGridError('RHS has to be a string.')
-
-        def regression(data, formula):
-            return ols(formula, data).fit()
-
-        results = {
-            channel: self.snapshots.apply(
-                regression, formula=channel + ' ~ ' + RHS
-            )
-            for channel in tqdm(LHS, desc='Channels: ')
-        }
-
-        return FitGrid(pd.DataFrame(results))
 
     def plot_averages(self, channels=None, negative_up=True):
         """Plot grand mean averages for each channel, negative up by default.
