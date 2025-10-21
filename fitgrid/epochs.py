@@ -93,38 +93,47 @@ class Epochs:
             FitGrid object containing results of the regression
 
         """
-
-        if LHS == 'default':
-            from . import CHANNELS
-
-            LHS = CHANNELS
-
-        # validate LHS
-        if not (
-            isinstance(LHS, list)
-            and all(isinstance(item, str) for item in LHS)
-        ):
-            raise FitGridError('LHS must be a list of strings.')
-
-        assert set(LHS).issubset(set(self.table.columns))
-
-        # validate RHS
+        from . import CHANNELS
+    
         if RHS is None:
-            raise FitGridError('Specify the RHS argument.')
-        if not isinstance(RHS, str):
-            raise FitGridError('RHS has to be a string.')
-
-        def regression(data, formula):
-            return ols(formula, data).fit()
-
-        results = {
-            channel: self.snapshots.apply(
-                regression, formula=channel + ' ~ ' + RHS
-            )
-            for channel in tqdm(LHS, desc='Channels: ')
-        }
-
-        return FitGrid(pd.DataFrame(results))
+            raise FitGridError('RHS formula must be provided')
+    
+        # Handle default LHS
+        if LHS == 'default':
+            if set(CHANNELS).issubset(set(self.table.columns)):
+                LHS = CHANNELS
+            else:
+                raise FitGridError(
+                    f'Default channels {CHANNELS} missing in epochs table,'
+                    ' please pass list of channels.'
+                )
+    
+        # Validate that LHS channels exist in the data
+        missing_channels = set(LHS) - set(self.table.columns)
+        if missing_channels:
+            raise FitGridError(f'Channels not found in data: {missing_channels}')
+    
+        # Dictionary to store fit results for each time point and channel
+        fits = {}
+    
+        # Iterate through each time snapshot
+        for time_point, snapshot_data in tqdm(self.snapshots, desc='Fitting models'):
+            fits[time_point] = {}
+        
+            # Fit model for each channel in LHS
+            for channel in LHS:
+                # Create formula: channel ~ RHS
+                formula = f'{channel} ~ {RHS}'
+            
+                try:
+                    # Fit OLS model
+                    model = ols(formula, data=snapshot_data).fit()
+                    fits[time_point][channel] = model
+                except Exception as e:
+                    raise FitGridError(f'Failed to fit model for channel {channel} at time {time_point}: {str(e)}')
+    
+        # Create and return FitGrid object
+        return FitGrid(fits)
 
     def plot_averages(self, channels=None, negative_up=True):
         """Plot grand mean averages for each channel, negative up by default.
