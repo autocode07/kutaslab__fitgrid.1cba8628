@@ -128,7 +128,7 @@ class Epochs:
 
     def plot_averages(self, channels=None, negative_up=True):
         """Plot grand mean averages for each channel, negative up by default.
-        
+
         Parameters
         ----------
         channels : list of str, optional, default CHANNELS
@@ -136,19 +136,44 @@ class Epochs:
         negative_up : bool, optional, default True
             by convention, ERPs are plotted negative voltage up
         """
-
-        from . import CHANNELS
-
+        import matplotlib.pyplot as plt
+    
+        # Handle default channels
         if channels is None:
-            if set(CHANNELS).issubset(set(self.table.columns)):
-                channels = CHANNELS
-            else:
-                raise FitGridError(
-                    f'Default channels {CHANNELS} missing in epochs table,'
-                    ' please pass list of channels or set CHANNELS.'
-                )
-
-        from . import plots
-
-        data = self.snapshots.mean()
-        plots.stripchart(data[channels], negative_up=negative_up)
+            from . import CHANNELS
+            channels = CHANNELS
+    
+        # Validate channels exist in the data
+        available_channels = set(self.table.columns)
+        if not set(channels).issubset(available_channels):
+            missing = set(channels) - available_channels
+            raise FitGridError(f'Channels not found in data: {missing}')
+    
+        # Calculate grand averages across epochs for each time point
+        grand_averages = self.table[channels].groupby(level='time').mean()
+    
+        # Get time points for x-axis
+        time_points = grand_averages.index
+    
+        # Create the plot
+        fig, ax = plt.subplots(figsize=(10, 6))
+    
+        # Plot each channel
+        for channel in channels:
+            y_data = grand_averages[channel]
+            if negative_up:
+                y_data = -y_data
+            ax.plot(time_points, y_data, label=channel)
+    
+        # Set up the plot
+        ax.set_xlabel('Time')
+        ax.set_ylabel('Amplitude (negative up)' if negative_up else 'Amplitude')
+        ax.set_title('Grand Average ERPs')
+        ax.legend()
+        ax.grid(True, alpha=0.3)
+    
+        # Add a horizontal line at zero
+        ax.axhline(y=0, color='black', linestyle='-', alpha=0.5)
+    
+        plt.tight_layout()
+        plt.show()
